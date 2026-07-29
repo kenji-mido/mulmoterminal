@@ -13,6 +13,8 @@ import { sameOriginGuard } from "./same-origin-guard.js";
 import express, { type Express } from "express";
 import { mountAllRoutes } from "../infra/plugins-registry.js";
 import { mountConfigRoutes } from "../config/config-routes.js";
+import { readBuildId } from "../config/build-id.js";
+import { mountBuildIdRoute } from "./build-id-route.js";
 import { mountFilesBrowseRoutes } from "../files/files-browse.js";
 import { mountTmuxRoutes } from "../infra/tmux-routes.js";
 import { survivingSessions } from "../session/surviving-sessions.js";
@@ -335,6 +337,12 @@ function mountSessionFacingRoutes(app: Express, deps: AppRouteDeps): void {
       console.warn("[collection-watchers] sync after a config write failed", err);
     });
   });
+
+  // GET /api/build-id — which CLIENT bundle this server hands out, so a tab left open through a
+  // rebuild can notice it is running replaced code. Its own route rather than a field on
+  // /api/config: that response is polled by the app on a schedule this must not inherit, its
+  // mount signature already carries a callback, and it is a file upstream keeps changing.
+  mountBuildIdRoute(app, readBuildId(path.join(deps.clientDir, "../dist")));
 
   // Project-scoped file browsing + editing for the full-screen Files view
   // (GET /api/files/browse/{list,text,md}, PUT .../write — all ?cwd=&path=). Each
