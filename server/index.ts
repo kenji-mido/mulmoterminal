@@ -45,6 +45,7 @@ import { newProbeSessionId } from "./agents/probe-session.js";
 import { writeProbeScreen } from "./agents/probe-stall.js";
 import { removeProbeTranscript, sweepLegacyProbeTranscriptsOnce } from "./agents/probe-transcript.js";
 import { removeLegacySandboxCredentials, removeLegacySandboxContainers } from "./infra/fs-cleanup.js";
+import { sweepOrphanHeadlessTranscripts } from "./session/headless-session.js";
 import { newestRolloutFile, codexSessionsDir, readRolloutTail } from "./agents/codex-rollout.js";
 import { latestRateLimitsInRollout } from "./agents/codex-rate-limits.js";
 import { rateLimitCacheFile, readRateLimitCache, createRateLimitCacheWriter } from "./agents/rate-limit-persist.js";
@@ -474,6 +475,12 @@ void sweepLegacyProbeTranscriptsOnce(CLAUDE_CWD, MULMOTERMINAL_HOME).catch(() =>
 // gated on it: nearly every install never turned it on (opt-in, macOS-only) and never invokes
 // docker here at all (Codex, PR #1195).
 if (removeLegacySandboxCredentials(MULMOTERMINAL_HOME)) void removeLegacySandboxContainers(MULMOTERMINAL_HOME).catch(() => {});
+
+// A headless run deletes its own transcript when it ends, so whatever is left belongs to one that
+// never got to: the server was killed mid-title, or the delete failed. Every boot, not once ever —
+// the files are addressed by a NAME only this server can mint, so there is no content guess to
+// regret and no user conversation it could reach. It reads the directory listing and nothing else.
+void sweepOrphanHeadlessTranscripts(CLAUDE_CWD).catch(() => {});
 
 // Codex costs nothing to read, so it is current before the first browser arrives.
 refreshCodexRateLimits();
