@@ -55,6 +55,20 @@ export async function removeHeadlessTranscript(cwd: string, sessionId: string): 
  *  it touches is addressed by a NAME only this server can mint, so there is no conversation it
  *  could mistake for ours. It reads no file contents at all — just the directory listing — which
  *  is why it can run on every boot. */
+/** The same sweep, at most once per process, for the spawn path to fire and forget.
+ *
+ *  On the fork this ran at boot from index.ts. That file is at its line cap on this base, and the
+ *  call has a better home anyway: an orphan can only exist because a headless run happened, so a
+ *  server that never generates a title has nothing to collect and no reason to read a project
+ *  directory that can hold half a gigabyte of transcripts. Cleaning up as the first run starts
+ *  reaches every orphan an earlier process left, one boot later at worst, and costs the servers
+ *  that never title anything nothing at all. */
+let sweepStarted: Promise<number> | null = null;
+export function sweepOrphanHeadlessTranscriptsOnce(cwd: string): Promise<number> {
+  sweepStarted ??= sweepOrphanHeadlessTranscripts(cwd).catch(() => 0);
+  return sweepStarted;
+}
+
 export async function sweepOrphanHeadlessTranscripts(cwd: string): Promise<number> {
   const dir = projectSessionsDir(cwd);
   let names: string[];

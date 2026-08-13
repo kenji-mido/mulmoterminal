@@ -9,7 +9,7 @@ import { claudeAdapter } from "../agents/claude.js";
 import { requestOriginAllowed } from "../routes/same-origin-guard.js";
 import { isRecord } from "../../common/isRecord.js";
 import { CLAUDE_CWD } from "../config/env.js";
-import { newHeadlessSessionId, removeHeadlessTranscript } from "./headless-session.js";
+import { newHeadlessSessionId, removeHeadlessTranscript, sweepOrphanHeadlessTranscriptsOnce } from "./headless-session.js";
 
 const BYTES_PER_KB = 1024;
 // Cap the log we send to claude. The tail is what matters (errors + the exit line
@@ -99,9 +99,12 @@ export function headlessArgs(prompt: string, sessionId: string, model?: string):
 // The run is INTERNAL machinery, never a chat: it carries an id shaped so /api/sessions can drop
 // it, and its transcript is deleted once the run ends. It spawns in CLAUDE_CWD — the workspace
 // every other session already runs in, so claude is not asked to trust a new directory — and that
-// is also the one place the cleanup (here, and the boot sweep) has to look.
+// is also the one place the cleanup (here, and the orphan sweep) has to look.
 export const runClaudeHeadless: RunClaude = ({ bin, prompt, input, timeoutMs, model }) =>
   new Promise((resolve, reject) => {
+    // Collect what earlier processes left behind, once. Fire-and-forget and not awaited: the
+    // caller is waiting on a title, and a sweep that fails changes nothing about this run.
+    void sweepOrphanHeadlessTranscriptsOnce(CLAUDE_CWD);
     const sessionId = newHeadlessSessionId();
     const child = spawn(bin, headlessArgs(prompt, sessionId, model), { stdio: ["pipe", "pipe", "pipe"], cwd: CLAUDE_CWD });
     const out: Buffer[] = [];

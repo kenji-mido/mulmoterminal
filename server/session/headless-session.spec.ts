@@ -8,6 +8,7 @@ import {
   newHeadlessSessionId,
   removeHeadlessTranscript,
   sweepOrphanHeadlessTranscripts,
+  sweepOrphanHeadlessTranscriptsOnce,
 } from "./headless-session.js";
 import { isProbeSessionId, newProbeSessionId } from "../agents/probe-session.js";
 import { projectSessionsDir } from "./project-dir.js";
@@ -105,5 +106,16 @@ describe("headless transcript cleanup", () => {
 
   it("returns 0 for a project with no transcripts at all", async () => {
     expect(await sweepOrphanHeadlessTranscripts(path.join(workspace, "never-used"))).toBe(0);
+  });
+
+  // The spawn path fires this on every headless run, so the guard is what keeps a titling server
+  // from re-reading a project directory that can hold half a gigabyte of transcripts.
+  it("sweeps once per process, however many runs ask", async () => {
+    await write(newHeadlessSessionId());
+    expect(await sweepOrphanHeadlessTranscriptsOnce(workspace)).toBe(1);
+
+    await write(newHeadlessSessionId());
+    expect(await sweepOrphanHeadlessTranscriptsOnce(workspace)).toBe(1); // the first answer, not a re-read
+    expect(await listing()).toHaveLength(1); // and the second orphan is still there for the next boot
   });
 });
