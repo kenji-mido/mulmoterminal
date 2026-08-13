@@ -34,6 +34,7 @@ import { ClipboardAddon, type IClipboardProvider } from "@xterm/addon-clipboard"
 import { swallowsMouseTracking } from "./mouseTrackingModes";
 import { arrowSequence, type ArrowDir } from "./terminalArrowKeys";
 import { documentHidden, whenDocumentVisible } from "./documentVisibility";
+import { closeNamesStatus, ownershipActionOnVisible, shouldDeferConnect } from "./sessionOwnership";
 import { clearResetModes, recordSwallowedModes } from "./mouseReports";
 import { guardMouseClicks, guardMouseWheel, guardTouchScroll } from "./terminalMouseInput";
 import { bufferIsShort, readBufferShape } from "./terminalBufferHealth";
@@ -587,7 +588,7 @@ function connect(c: Conn) {
   if (c.released) return;
   // Only NEW connects wait while hidden. A socket already open stays open — switching tabs must
   // not drop a running session, which is the whole point of the persistent connections.
-  if (documentHidden()) {
+  if (shouldDeferConnect({ documentHidden: documentHidden() })) {
     c.deferredConnect = true;
     return;
   }
@@ -630,18 +631,14 @@ function connect(c: Conn) {
   };
   sock.onclose = () => {
     if (sock !== c.ws) return;
-    // Only when nothing has already SAID what this is. A terminal message (exit / superseded /
-    // error) arrives and the server then closes the socket, so this fires a moment later — and
-    // overwriting the status there erases the one distinction the view acts on: `superseded` is a
-    // session that is ALIVE in another window, offering to be taken back, where `disconnected` is
-    // a dead socket to retry. The overlay and the reclaim-on-focus both read that status, so the
-    // overwrite made both of them dead code for the case they exist to handle.
-    if (!c.sawExit) setStatus(c, "disconnected");
+    // Only when nothing has already SAID what this is — see closeNamesStatus for why the
+    // unconditional overwrite made the superseded overlay and the reclaim dead code.
+    if (closeNamesStatus({ sawExit: c.sawExit })) setStatus(c, "disconnected");
     scheduleReconnect(c);
   };
   sock.onerror = () => {
     if (sock !== c.ws) return;
-    if (!c.sawExit) setStatus(c, "disconnected");
+    if (closeNamesStatus({ sawExit: c.sawExit })) setStatus(c, "disconnected");
   };
 }
 
@@ -929,17 +926,12 @@ export function insertText(key: string, text: string) {
 // not of any one slot.
 whenDocumentVisible(() => {
   for (const [key, c] of conns.entries()) {
-    // Only a slot that is actually ON SCREEN. A slot outlives the view that mounted it (that
-    // is what makes a page switch cheap), so the map holds ones nothing is rendering — and a
-    // detached slot taking "its" session back would take it from the cell the user is looking
-    // at, on this very device. Being looked at is the rule; an element is how a slot is.
-    if (!c.attachedEl) continue;
-    if (c.deferredConnect) {
+    const status = connView.get(key)?.status;
+    const action = ownershipActionOnVisible({ onScreen: c.attachedEl !== null, deferredConnect: c.deferredConnect, superseded: status === "superseded" });
+    if (action === "connect") {
       c.deferredConnect = false;
       connect(c);
-    } else if (connView.get(key)?.status === "superseded") {
-      reconnect(key); // taken by another window while we were away — take it back
-    }
+    } else if (action === "reclaim") reconnect(key); // taken by another window while we were away
   }
 });
 
