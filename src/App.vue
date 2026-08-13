@@ -18,6 +18,7 @@ import RoomsOverlay from "./components/RoomsOverlay.vue";
 import FilesOverlay from "./components/FilesOverlay.vue";
 import HoverTip from "./components/HoverTip.vue";
 import GridView from "./components/GridView.vue";
+import ReloadPrompt from "./components/ReloadPrompt.vue";
 import { useSessions } from "./composables/useSessions";
 import { useAppConfig } from "./composables/useAppConfig";
 import { useFaviconState } from "./composables/useFaviconState";
@@ -96,4 +97,7 @@ useFaviconState(sessions);
        document can never hold two — it teleports to <body> and positions itself against whichever
        chip the pointer is on. -->
   <HoverTip />
+  <!-- The server has been rebuilt under this tab. Last, so it paints over whatever is open;
+       it is a fixed banner, not part of any view. -->
+  <ReloadPrompt />
 </template>
