@@ -12,13 +12,14 @@
 // the person is the one who knows whether this second is a good time.
 import { ref, onMounted, onUnmounted, type Ref } from "vue";
 import { usePubSub } from "./usePubSub";
+import { isRecord } from "../../common/isRecord";
 
 async function fetchBuildId(): Promise<string | null> {
   try {
     const res = await fetch("/api/build-id");
     if (!res.ok) return null;
     const data: unknown = await res.json();
-    const id = (data as { buildId?: unknown }).buildId;
+    const id = isRecord(data) ? data.buildId : undefined;
     return typeof id === "string" && id ? id : null;
   } catch {
     return null; // offline / mid-restart — say nothing rather than guess
